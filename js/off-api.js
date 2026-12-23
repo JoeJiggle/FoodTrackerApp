@@ -1,4 +1,5 @@
 // Abfrage eines Produkts bei Open Food Facts. Einzige Netzwerkverbindung der App.
+import { settings } from './settings.js';
 import { productFromOff } from './nutrition.js';
 
 const FIELDS = [
@@ -18,6 +19,7 @@ export class OffError extends Error {
 
 /** → { found: true, product } oder { found: false }. Wirft OffError bei Netzwerkproblemen. */
 export async function fetchProduct(code) {
+  if (settings()?.onlineProducts !== true) throw new OffError('disabled', 'Online-Suche ist deaktiviert.');
   if (!navigator.onLine) throw new OffError('offline', 'Keine Internetverbindung.');
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
@@ -25,6 +27,9 @@ export async function fetchProduct(code) {
   try {
     res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${FIELDS}`, {
       signal: ctrl.signal,
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
       headers: { Accept: 'application/json' },
     });
   } catch (e) {

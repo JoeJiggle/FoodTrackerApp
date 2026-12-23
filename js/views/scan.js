@@ -1,4 +1,5 @@
 // Scan-Bildschirm mit drei Wegen: Live-Kamera, Foto, Nummer eintippen.
+import { settings, setSetting } from '../settings.js';
 import { h, icon, openScreen, toast } from '../ui.js';
 import { isValidBarcode } from '../nutrition.js';
 import { findLocalBarcode, fetchAndStoreProduct } from '../foods.js';
@@ -21,15 +22,22 @@ export function openScanner(ctx) {
     clearTimeout(loopTimer);
   };
 
-  const onVisibility = () => {
-    if (document.visibilityState === 'hidden') {
-      stopLoop();
-      video?.pause();
-      scannerModule?.then((m) => m.pauseCamera());
-    } else if (screen.el.isConnected) {
-      startCamera();
-    }
-  };
+  let closed = false;
+  function releaseCamera() {
+    startToken++;
+    stopLoop();
+    clearTimeout(watchdog);
+    for (const track of video.srcObject?.getTracks() ?? []) track.stop();
+    video.pause();
+    video.srcObject = null;
+    preview.width = 0;
+    wrap.onclick = null;
+  }
+
+  function onVisibility() {
+    if (document.hidden) releaseCamera();
+    else if (!closed && screen.el.isConnected) startCamera();
+  }
 
   let screen;
   let msg;
@@ -68,7 +76,7 @@ export function openScanner(ctx) {
     status.textContent = [stage, scanner ? scanner.cameraInfo(video) : '', b == null ? '' : `Helligkeit ${b}`].filter(Boolean).join(' · ');
   }
 
-  const restartButton = () => h('button', { class: 'btn', style: { marginTop: '8px' }, onclick: (e) => { e.stopPropagation(); startCamera(true); } }, 'Kamera neu starten');
+  const restartButton = () => h('button', { class: 'btn', style: { marginTop: '8px' }, onclick: (e) => { e.stopPropagation(); startCamera(); } }, 'Kamera neu starten');
 
   const hasPicture = () => video.videoWidth > 0 && video.readyState >= 2 && !video.paused;
 
@@ -89,21 +97,24 @@ export function openScanner(ctx) {
    * (iOS-Home-Bildschirm-Apps liefern nach dem Erlauben manchmal zuerst ein schwarzes Bild). Hilft das nicht,
    * erscheinen „Kamera neu starten“ und eine Diagnosezeile.
    */
-  async function startCamera(fresh = false, autoRetry = true) {
-    const token = ++startToken;
-    stopLoop();
-    clearTimeout(watchdog);
-    wrap.onclick = null;
+  async function startCamera(autoRetry = true) {
+    releaseCamera();
+    if (closed || document.hidden) return;
+    const token = startToken;
+    const isCurrent = () => token === startToken && !closed && !document.hidden && screen.el.isConnected;
     stage = 'Kamera anfragen';
     msg.replaceChildren('Kamera wird gestartet …');
     let m = null;
     try {
       m = await loadScanner();
+      if (!isCurrent()) return;
       scanner = m;
       m.resetBrightness();
-      const stream = await m.getCameraStream({ fresh });
-      if (token !== startToken) return;
-      if (!screen.el.isConnected) return m.pauseCamera();
+      const stream = await m.getCameraStream(isCurrent);
+      if (!isCurrent()) {
+        for (const track of stream.getTracks()) track.stop();
+        return;
+      }
       stage = 'Bild anzeigen';
       if (video.srcObject !== stream) {
         video.srcObject = null;
@@ -123,7 +134,7 @@ export function openScanner(ctx) {
         if (token !== startToken || !screen.el.isConnected || (hasPicture() && !(b != null && b < 3))) return;
         if (autoRetry) {
           console.warn('Kein Kamerabild – neuer Versuch mit frischem Stream');
-          startCamera(true, false);
+          startCamera(false);
         } else {
           showProblem(m);
         }
@@ -142,11 +153,11 @@ export function openScanner(ctx) {
     }
   }
 
-  async function loop(m) {
-    if (!running) return;
+  async function loop(m, token = startToken) {
+    if (!running || token !== startToken) return;
     let code = null;
     try { code = await m.decodeVideoFrame(video); } catch (e) { console.warn(e); }
-    if (!running) return;
+    if (!running || token !== startToken) return;
     if (code && !(code === lastHit.code && Date.now() - lastHit.time < 3000)) {
       lastHit = { code, time: Date.now() };
       hit(code);
@@ -156,10 +167,12 @@ export function openScanner(ctx) {
   }
 
   function hit(code) {
-    stopLoop();
+    if (closed) return;
+    releaseCamera();
     wrap.classList.add('hit');
     navigator.vibrate?.(60);
     setTimeout(() => {
+      if (closed) return;
       screen.close();
       handleBarcode(code, ctx);
     }, 250);
@@ -169,14 +182,12 @@ export function openScanner(ctx) {
     title: 'Barcode scannen',
     className: 'scanner',
     onClose: () => {
-      startToken++;
-      stopLoop();
-      clearTimeout(watchdog);
+      closed = true;
+      releaseCamera();
       cancelAnimationFrame(rafId);
       clearInterval(statusTimer);
       document.removeEventListener('visibilitychange', onVisibility);
-      video.pause();
-      scannerModule?.then((m) => m.pauseCamera());
+      window.removeEventListener('pagehide', releaseCamera);
     },
     render(body) {
       // iOS spielt Kamerabilder nur inline und stumm automatisch ab – Attribute vor srcObject setzen.
@@ -205,9 +216,10 @@ export function openScanner(ctx) {
         h('label', { class: 'btn' }, icon('camera'), 'Foto aufnehmen', photo),
         h('button', { class: 'btn', onclick: () => { screen.close(); openBarcodeInput(ctx); } }, icon('keyboard'), 'Nummer eingeben'),
         status,
-        h('button', { class: 'btn-text restart', onclick: () => startCamera(true) }, 'Kamera neu starten'),
+        h('button', { class: 'btn-text restart', onclick: () => startCamera() }, 'Kamera neu starten'),
       ));
       document.addEventListener('visibilitychange', onVisibility);
+      window.addEventListener('pagehide', releaseCamera);
       startCamera();
       rafId = requestAnimationFrame(drawPreview); // erst nach openScreen, dann ist `screen` gesetzt
       statusTimer = setInterval(updateStatus, 1000);
@@ -282,7 +294,26 @@ export async function handleBarcode(code, ctx) {
           );
         }
       };
-      attempt();
+      const localOnly = () => box.replaceChildren(
+        h('h3', null, 'Lokal nicht gefunden'),
+        h('p', { class: 'muted' }, 'Du kannst das Produkt eintragen oder die Online-Suche in den Einstellungen aktivieren.'),
+        h('button', { class: 'btn primary block', onclick: manual }, 'Manuell erfassen'));
+      if (settings().onlineProducts === true) return attempt();
+      if (settings().onlineProducts === false) return localOnly();
+      const decide = async (enabled) => {
+        try { await setSetting('onlineProducts', enabled); }
+        catch { toast('Auswahl konnte nicht gespeichert werden.'); return; }
+        if (!screen.el.classList.contains('open')) return;
+        if (enabled) attempt();
+        else localOnly();
+      };
+      box.replaceChildren(
+        h('h3', null, 'Online suchen?'),
+        h('p', null, 'Für unbekannte Produkte wird der Barcode an Open Food Facts gesendet. Fotos bleiben auf deinem Gerät. Du kannst die Auswahl in den Einstellungen ändern.'),
+        h('div', { class: 'stack' },
+          h('button', { class: 'btn primary block', onclick: () => decide(true) }, 'Online-Suche erlauben'),
+          h('button', { class: 'btn block', onclick: () => decide(false) }, 'Nur lokal suchen')));
+
     },
   });
 }

@@ -193,7 +193,13 @@ export function per100FromOff(n = {}) {
 }
 
 /** Bild-Adresse nur übernehmen, wenn sie verschlüsselt (https) geladen wird – sonst leer. */
-export const safeImageUrl = (url) => (typeof url === 'string' && /^https:\/\/[^\s"'<>]+$/i.test(url) ? url : '');
+export function safeImageUrl(value) {
+  if (typeof value !== 'string') return '';
+  try {
+    const url = new URL(value);
+    return url.origin === 'https://images.openfoodfacts.org' && !url.username && !url.password ? url.href : '';
+  } catch { return ''; }
+}
 
 /** Wandelt ein Produkt aus der OFF-API in das lokale Format um. */
 export function productFromOff(p) {

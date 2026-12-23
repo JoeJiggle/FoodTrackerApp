@@ -31,10 +31,6 @@ function upgradeStructure(db, oldVersion) {
     // Gewicht, ein Wert pro Tag, Schlüssel = Datum 'JJJJ-MM-TT'
     db.createObjectStore('weights', { keyPath: 'date' });
   }
-  if (oldVersion < 3) {
-    // Automatische Sicherung des Datenstands vor dem Einspielen eines Backups (nicht Teil des Backups)
-    db.createObjectStore('safety', { keyPath: 'key' });
-  }
 }
 
 // Datenmigrationen: MIGRATIONS[n] wandelt Daten von Version n-1 nach n um.
@@ -141,50 +137,10 @@ export async function del(store, key) {
   await done(tx);
 }
 
-/** Alle Daten als einfaches Objekt (für das Backup). */
-export async function exportAll() {
+// Alte Installationen können noch eine frühere interne Kopie enthalten.
+export async function hasLegacyCopy() {
   const db = await openDB();
-  const tx = db.transaction(STORES);
-  const data = {};
-  for (const s of STORES) data[s] = await req(tx.objectStore(s).getAll());
-  return data;
-}
-
-/** Backup einspielen. mode: 'replace' (alles ersetzen) oder 'merge' (gleiche Schlüssel überschreiben, Rest behalten). */
-export async function importAll(data, mode) {
-  const db = await openDB();
-  const tx = db.transaction(STORES, 'readwrite');
-  for (const s of STORES) {
-    const os = tx.objectStore(s);
-    if (mode === 'replace') os.clear();
-    for (const v of data[s] ?? []) {
-      if (s === 'settings' && v.key === 'schemaVersion') continue;
-      os.put(v);
-    }
-  }
-  // Backup aus älterer Version: Datenstand zurücksetzen, damit die Migrationen erneut laufen
-  // (Migrationen müssen deshalb mehrfach anwendbar sein).
-  const backupVersion = data.settings?.find((v) => v.key === 'schemaVersion')?.value ?? 1;
-  if (backupVersion < SCHEMA_VERSION) tx.objectStore('settings').put({ key: 'schemaVersion', value: backupVersion });
-  await done(tx);
-  await migrate(db);
-}
-
-/** Sichert den aktuellen Datenstand intern, bevor ein Backup eingespielt wird. */
-export async function saveSafetyCopy() {
-  const data = await exportAll();
-  await put('safety', { key: 'beforeImport', createdAt: new Date().toISOString(), schemaVersion: SCHEMA_VERSION, data });
-}
-
-export const getSafetyCopy = () => get('safety', 'beforeImport');
-
-/** Stellt den Stand vor dem letzten Backup-Import wieder her und verwirft die Sicherung. */
-export async function restoreSafetyCopy() {
-  const copy = await getSafetyCopy();
-  if (!copy) return false;
-  await importAll(copy.data, 'replace');
-  await del('safety', 'beforeImport');
-  return true;
+  return db.objectStoreNames.contains('safety') && (await req(db.transaction('safety').objectStore('safety').count())) > 0;
 }
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);

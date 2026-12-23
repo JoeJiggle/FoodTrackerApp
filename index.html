@@ -2,8 +2,9 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
   <!-- Sicherheitsregeln: nur eigene Dateien; Netzwerk nur zu Open Food Facts (Barcode-Abfrage und Produktbilder) -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob: https://*.openfoodfacts.org; connect-src 'self' https://world.openfoodfacts.org; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob: https://images.openfoodfacts.org; connect-src 'self' https://world.openfoodfacts.org; frame-src 'none'; object-src 'none'; base-uri 'none'; worker-src 'self'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>PersonalFoodTracker</title>
   <meta name="description" content="Private Kalorien- und Lebensmittel-App">

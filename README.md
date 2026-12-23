@@ -1,8 +1,7 @@
 # PersonalFoodTracker
 
 Private Kalorien- und Lebensmittel-App für das iPhone (Progressive Web App).
-Ohne Konto, ohne Werbung, ohne Tracking. Alle Daten bleiben auf dem Gerät.
-Einzige Netzwerkverbindung: die Barcode-Abfrage bei Open Food Facts.
+Tagesprotokolle und Gewicht bleiben auf dem Gerät. Unbekannte Barcodes werden nach Zustimmung bei Open Food Facts gesucht. Produktbilder sind separat zuschaltbar und standardmässig aus. Beide Schalter befinden sich unter Einstellungen → Datenschutz.
 
 ## Funktionen
 
@@ -17,7 +16,6 @@ Einzige Netzwerkverbindung: die Barcode-Abfrage bei Open Food Facts.
 - Schnelleintrag nur mit Kalorien (optional Makros), Einträge auf andere Tage verschieben
 - Mahlzeit-Vorlagen („Mein Frühstück“ mit einem Tipp eintragen)
 - Gewichtsprotokoll mit Verlauf und 7-Tage-Durchschnitt (eigener Tab)
-- Backup als JSON-Datei (Export über den Teilen-Dialog, Import mit Zusammenführen oder Ersetzen)
 
 ## Installation auf dem iPhone
 
@@ -27,12 +25,9 @@ Adresse: <https://joejiggle.github.io/FoodTrackerApp/>
 2. Unten auf **Teilen** (Quadrat mit Pfeil) tippen → **Zum Home-Bildschirm** → **Hinzufügen**.
 3. Die App ab jetzt immer über das Symbol „PersonalFoodTracker“ auf dem Home-Bildschirm starten.
 
-**Kamera:** Beim ersten Live-Scan fragt iOS nach der Kamera → **Erlauben**. Damit seltener gefragt wird:
-Einstellungen → Apps → Safari → Kamera → **Erlauben**. Ohne Freigabe funktionieren „Foto aufnehmen“ und
-„Nummer eingeben“ trotzdem.
+**Kamera** – Beim Schliessen des Scanners und im Hintergrund beendet die App ihre Kameraspuren. Alternativ sind Fotoaufnahme und Nummerneingabe möglich.
 
-**Backup:** Einstellungen (Zahnrad oben rechts) → Backup exportieren → im Teilen-Dialog „In Dateien sichern“ (z. B. iCloud Drive).
-Wiederherstellen: Einstellungen → Backup importieren → Datei wählen → Zusammenführen oder Ersetzen.
+Daten liegen ausschliesslich lokal vor. Das Löschen von Websitedaten kann alle Einträge entfernen. Eine frühere interne Datenkopie lässt sich bei Bedarf unter Einstellungen separat löschen.
 
 ## Änderungen einspielen
 
@@ -86,10 +81,8 @@ Einstellungen als „nicht installiert“.
 - Reines HTML, CSS, JavaScript (ES-Module). Kein Framework, kein Build-Schritt – die Dateien im Repository sind die App.
 - Speicher: IndexedDB (`js/db.js`), Stores `products`, `customFoods`, `recipes`, `logEntries` (Index nach Datum),
   `foodMeta` (Nutzung, Favoriten, eigene Portionen), `settings`, `templates`, `weights`. `schemaVersion` mit Migrationslogik.
-  Store `safety`: automatische Sicherung des Stands vor jedem Backup-Import (nicht Teil des Backups).
 - Sicherheit: Content Security Policy per Meta-Tag in `index.html` (GitHub Pages kann keine eigenen Header senden) –
-  nur eigene Skripte, Netzwerk nur zu Open Food Facts. Backup-Dateien werden vor dem Einspielen vollständig geprüft
-  (`js/backup.js`) und nur ganz oder gar nicht übernommen; Bild-Adressen nur mit `https:`.
+  nur eigene Skripte, externe Produktabfragen und Bilder nur über Open Food Facts.
 - Offline: Service Worker (`sw.js`), Cache-first für App-Dateien, Network-only für Open Food Facts.
 - Barcode-Erkennung: **zxing-wasm 3.1.6** (MIT, <https://github.com/Sec-ant/zxing-wasm>), nur der Reader-Teil,
   lokal in `vendor/zxing-wasm/`. npm wird nur benutzt, um diese Datei einmalig zu beziehen.
@@ -111,10 +104,10 @@ quelldaten/    Rohdaten, nur lokal
 ```
 node scripts/serve.mjs
 ```
-Dann <http://localhost:8080/> öffnen.
+Dann <http://127.0.0.1:8080/> öffnen.
 
 ```
-node --test tests/
+npm test
 ```
 testet Portionsumrechnung, kJ/kcal, Natrium/Salz, Rezepte, Prüfziffern, Namenspriorität und die umlauttolerante Suche.
 
@@ -128,3 +121,8 @@ fragt echte Barcodes bei Open Food Facts ab.
 Bei jeder Änderung an App-Dateien **beide** Versionsnummern erhöhen, sonst bekommen installierte Apps das Update nicht:
 `CACHE` in `sw.js` und `APP_VERSION` in `js/version.js`. Neue Dateien zusätzlich in die Liste in `sw.js` eintragen.
 Die App zeigt dann beim nächsten Öffnen „Neue Version verfügbar – Neu laden“.
+
+
+## Prüfung vor der Veröffentlichung
+
+Auf einem separaten Branch entwickeln, die Versionsnummer in `js/version.js` und den Cache in `sw.js` gemeinsam aktualisieren. Mit Node 24 und `npm test` die Tests einschliesslich Cache-Trennung ausführen. GitHub Actions prüft zusätzlich den Browserstart. Nach erfolgreichen Tests den geprüften Stand nach `main` übernehmen. Für eine Rückkehr zu einer früheren Fassung einen Gegencommit mit neuer Cache-Version verwenden.

@@ -1,7 +1,7 @@
 // Minimaler lokaler Webserver zum Testen: node scripts/serve.mjs [port]
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
-import { join, extname, normalize, dirname } from 'node:path';
+import { join, extname, normalize, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -13,15 +13,18 @@ const TYPES = {
 };
 
 createServer(async (req, res) => {
-  let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-  if (path.endsWith('/')) path += 'index.html';
-  const file = normalize(join(root, path));
-  if (!file.startsWith(root) || /[\\/](quelldaten|node_modules|\.git)([\\/]|$)/.test(file)) { res.writeHead(403).end(); return; }
   try {
+    let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (path.endsWith('/')) path += 'index.html';
+    const file = normalize(join(root, path));
+    if (!file.startsWith(root + sep) || path.split('/').some(part => part.startsWith('.') || ['quelldaten', 'node_modules'].includes(part))) {
+      res.writeHead(403).end();
+      return;
+    }
     if (!(await stat(file)).isFile()) throw new Error();
     res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache' });
     res.end(await readFile(file));
   } catch {
     res.writeHead(404).end('Nicht gefunden');
   }
-}).listen(port, () => console.log(`PersonalFoodTracker läuft auf http://localhost:${port}/`));
+}).listen(port, '127.0.0.1', () => console.log(`PersonalFoodTracker läuft auf http://127.0.0.1:${port}/`));

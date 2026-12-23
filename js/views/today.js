@@ -9,20 +9,17 @@ import { getFood } from '../foods.js';
 import { openFoodDetail, openFoodPicker, openStoredList } from './add.js';
 import { openScanner } from './scan.js';
 import { openManualForm } from './manual.js';
-import { exportBackup } from './settings.js';
 import { openQuickEntry } from './quick.js';
 import { openTemplates } from './templates.js';
 import { saveTemplate } from '../templates.js';
 
-const DAY_MS = 86400000;
 
 export async function renderToday(root) {
   const s = settings();
-  if (!s.firstUse) await setSetting('firstUse', new Date().toISOString());
   const entries = await entriesForDate(state.date);
   const totals = totalsOf(entries);
 
-  root.append(...[dayNav(), backupReminder(), summaryCard(totals, s)].filter(Boolean));
+  root.append(...[dayNav(), summaryCard(totals, s)].filter(Boolean));
   for (const meal of MEALS) root.append(mealCard(meal, entries.filter((e) => e.meal === meal.id), s));
   root.append(await monthCard(s)); // unter den Mahlzeiten, damit das Eintragen ohne Scrollen erreichbar bleibt
 }
@@ -39,25 +36,6 @@ function dayNav() {
       ? h('span', { style: { width: '44px' } })
       : h('button', { class: 'btn-icon', 'aria-label': 'Nächster Tag', onclick: () => { state.date = addDays(state.date, 1); refreshView(); } }, icon('right')),
     settingsButton(),
-  );
-}
-
-function backupReminder() {
-  const s = settings();
-  const now = Date.now();
-  const since = Date.parse(s.lastBackup ?? s.firstUse ?? new Date().toISOString());
-  if (now - since < 30 * DAY_MS) return null;
-  if (s.backupReminderSnoozed && now < Date.parse(s.backupReminderSnoozed)) return null;
-  const days = Math.floor((now - since) / DAY_MS);
-  return h('div', { class: 'card hint-card warn' },
-    h('p', { style: { margin: '0 0 10px' } }, s.lastBackup ? `Dein letztes Backup ist ${days} Tage her.` : 'Du hast noch kein Backup deiner Daten gemacht.'),
-    h('div', { class: 'row' },
-      h('button', { class: 'btn primary', onclick: () => exportBackup() }, 'Jetzt sichern'),
-      h('button', { class: 'btn', onclick: async () => {
-        await setSetting('backupReminderSnoozed', new Date(now + 7 * DAY_MS).toISOString());
-        refreshView();
-      } }, 'Später'),
-    ),
   );
 }
 

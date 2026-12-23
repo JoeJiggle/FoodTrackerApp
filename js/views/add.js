@@ -219,7 +219,7 @@ export function openFoodDetail(food, ctx = {}) {
 
 export function productHead(food) {
   return h('div', { class: 'product-head' },
-    safeImageUrl(food.image) && h('img', { src: safeImageUrl(food.image), alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }),
+    settings().productImages === true && safeImageUrl(food.image) && h('img', { src: safeImageUrl(food.image), crossorigin: 'anonymous', referrerpolicy: 'no-referrer', alt: '', loading: 'lazy', onerror: (e) => e.target.remove() }),
     h('div', { style: { flex: 1, minWidth: 0 } },
       h('h3', null, food.name),
       food.original && h('div', { class: 'orig' }, food.original),
@@ -256,7 +256,7 @@ function sourceActions(food, screen, ctx) {
   if (food.source === 'off') {
     out.push(h('button', { class: 'btn block', onclick: () => openManualForm({ food, onSaved: (f) => { screen.close(); openFoodDetail(f, ctx); } }) },
       icon('edit'), food.edited ? 'Eigene Korrektur bearbeiten' : 'Nährwerte korrigieren'));
-    out.push(h('button', { class: 'btn block', onclick: async (e) => {
+    if (settings().onlineProducts === true) out.push(h('button', { class: 'btn block', onclick: async (e) => {
       const btn = e.currentTarget;
       btn.disabled = true;
       try {

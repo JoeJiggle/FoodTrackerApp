@@ -1,7 +1,8 @@
 // Service Worker: hält die App offline verfügbar.
 // Bei jeder Änderung an App-Dateien CACHE erhöhen (und APP_VERSION in js/version.js),
 // sonst bekommen installierte Apps das Update nicht.
-const CACHE = 'personalfoodtracker-1.4.3';
+const PREFIX = 'personalfoodtracker-';
+const CACHE = 'personalfoodtracker-1.5.0';
 
 const APP_FILES = [
   './',
@@ -35,7 +36,6 @@ const APP_FILES = [
   'js/views/weight.js',
   'js/templates.js',
   'js/weight.js',
-  'js/backup.js',
   'vendor/zxing-wasm/es/reader/index.js',
   'vendor/zxing-wasm/es/share.js',
   'vendor/zxing-wasm/reader/zxing_reader.wasm',
@@ -64,7 +64,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    for (const key of await caches.keys()) if (key !== CACHE) await caches.delete(key);
+    for (const key of await caches.keys()) if (key.startsWith(PREFIX) && key !== CACHE) await caches.delete(key);
     await self.clients.claim();
   })());
 });
@@ -77,12 +77,16 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
   // Nur eigene Dateien; Open Food Facts & Co. gehen direkt ins Netz (network-only).
-  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (req.method !== 'GET' || !url.href.startsWith(self.registration.scope)) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     if (req.mode === 'navigate') return (await cache.match('index.html')) ?? fetch(req);
     const hit = await cache.match(req, { ignoreSearch: true });
     if (hit) return hit;
-    return fetch(req);
+    const response = await fetch(req);
+    if (response.ok && OPTIONAL_FILES.some(path => new URL(path, self.registration.scope).href === url.href)) {
+      await cache.put(req, response.clone()).catch(() => {});
+    }
+    return response;
   })());
 });

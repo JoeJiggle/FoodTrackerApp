@@ -1,0 +1,27 @@
+name: PWA
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  tests:
+    name: PWA tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - run: find js -name '*.js' -print0 | xargs -0 -n1 node --check
+      - run: npm test
+      - run: node scripts/check-zxing.mjs
+      - name: Browser start
+        run: |
+          node scripts/serve.mjs 8049 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8049/ >/dev/null
+          google-chrome --headless --disable-gpu --user-data-dir="$RUNNER_TEMP/browser" --virtual-time-budget=10000 --dump-dom http://127.0.0.1:8049/ > "$RUNNER_TEMP/page.html"
+          grep -q 'class="daynav"' "$RUNNER_TEMP/page.html"

@@ -6,10 +6,9 @@ const DEFAULTS = {
   showMacros: true,
   showMonth: true, // Monatsübersicht auf „Heute“ aufgeklappt
   datasets: { de: true, ch: true, fi: true },
-  lastBackup: null, // ISO-Zeitstempel
-  backupReminderSnoozed: null,
+  onlineProducts: null,
+  productImages: false,
   persistRequested: false,
-  firstUse: null, // ISO-Zeitstempel des ersten Starts (für die Backup-Erinnerung)
 };
 
 let cache = null;
@@ -18,10 +17,17 @@ export async function loadSettings() {
   const rows = await db.getAll('settings');
   cache = structuredClone(DEFAULTS);
   for (const { key, value } of rows) {
-    if (!(key in DEFAULTS)) continue;
-    // Objekte mit den Standardwerten zusammenführen, damit neu hinzugekommene Felder (z. B. eine neue Datenbank) gesetzt sind
-    const d = DEFAULTS[key];
-    cache[key] = d && typeof d === 'object' && value && typeof value === 'object' ? { ...d, ...value } : value;
+    if (!Object.hasOwn(DEFAULTS, key)) continue;
+    if (key === 'goals' || key === 'datasets') {
+      if (!value || typeof value !== 'object') continue;
+      for (const field of Object.keys(DEFAULTS[key])) {
+        const v = value[field];
+        if (key === 'datasets' ? typeof v === 'boolean' : Number.isFinite(v) && v > 0) cache[key][field] = v;
+      }
+      continue;
+    }
+    if (typeof value !== 'boolean') continue;
+    cache[key] = value;
   }
   return cache;
 }
@@ -29,6 +35,6 @@ export async function loadSettings() {
 export const settings = () => cache;
 
 export async function setSetting(key, value) {
-  cache[key] = value;
   await db.put('settings', { key, value });
+  cache[key] = value;
 }

@@ -3,7 +3,7 @@ import { openDB } from './db.js';
 import { loadSettings, settings, setSetting } from './settings.js';
 import { setRerender, state } from './state.js';
 import { todayISO } from './format.js';
-import { h } from './ui.js';
+import { h, toast } from './ui.js';
 import { renderToday, openAddMenu } from './views/today.js';
 import { renderHistory } from './views/history.js';
 import { renderOwnFoods } from './views/own-foods.js';
@@ -48,6 +48,9 @@ async function start() {
       h('p', { class: 'muted small' }, String(e.message || e))));
     return;
   }
+  window.addEventListener('unhandledrejection', event => {
+    if (event.reason instanceof DOMException) toast('Aktion fehlgeschlagen. Bitte prüfe den lokalen Speicher.');
+  });
   setRerender(render);
   window.addEventListener('hashchange', render);
   document.getElementById('fab').addEventListener('click', () => openAddMenu());
@@ -94,9 +97,10 @@ async function requestPersistence() {
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   const banner = document.getElementById('update-banner');
+  const updating = !!navigator.serviceWorker.controller;
   let reloading = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloading) return;
+    if (!updating || reloading) return;
     reloading = true;
     location.reload();
   });
