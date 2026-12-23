@@ -17,11 +17,11 @@ jobs:
       - run: find js -name '*.js' -print0 | xargs -0 -n1 node --check
       - run: npm test
       - run: node scripts/check-zxing.mjs
-      - name: Browser start
+      - run: npm ci --prefix .github --ignore-scripts --no-audit --no-fund
+      - name: Start and reload offline
         run: |
           node scripts/serve.mjs 8049 &
           server=$!
           trap 'kill "$server"' EXIT
           curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8049/ >/dev/null
-          google-chrome --headless --disable-gpu --user-data-dir="$RUNNER_TEMP/browser" --virtual-time-budget=10000 --dump-dom http://127.0.0.1:8049/ > "$RUNNER_TEMP/page.html"
-          grep -q 'class="daynav"' "$RUNNER_TEMP/page.html"
+          node .github/browser.mjs
